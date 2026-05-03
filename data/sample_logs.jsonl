@@ -1,0 +1,4 @@
+{"timestamp":"2026-04-29T12:00:01+00:00","service":"api-service","endpoint":"/api/search","method":"GET","status_code":200,"duration_ms":44.2,"user_id":null,"scenario":"normal","error_type":null,"auth_success":null}
+{"timestamp":"2026-04-29T12:00:02+00:00","service":"api-service","endpoint":"/api/login","method":"POST","status_code":401,"duration_ms":62.4,"user_id":"user-12","scenario":"normal","error_type":"InvalidCredentials","auth_success":false}
+{"timestamp":"2026-04-29T12:30:05+00:00","service":"api-service","endpoint":"/api/checkout","method":"POST","status_code":200,"duration_ms":1011.8,"user_id":null,"scenario":"latency_spike","error_type":null,"auth_success":null}
+{"timestamp":"2026-04-29T13:00:07+00:00","service":"api-service","endpoint":"/api/orders/{id}","method":"GET","status_code":503,"duration_ms":342.5,"user_id":null,"scenario":"error_spike","error_type":"DatabaseTimeout","auth_success":null}
