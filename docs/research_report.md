@@ -1,6 +1,6 @@
 > Measurement note — The original latency column can restart timing within an incident. See the README for corrected first-alert offsets.
 
-# AI-Assisted Log Anomaly Detection for Cloud Incident Triage
+# Comparative Analysis of Log Anomaly Detection Methods for Cloud Incident Triage
 
 ## Abstract
 
