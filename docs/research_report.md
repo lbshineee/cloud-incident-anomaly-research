@@ -1,3 +1,5 @@
+> Measurement note — The original latency column can restart timing within an incident. See the README for corrected first-alert offsets.
+
 # AI-Assisted Log Anomaly Detection for Cloud Incident Triage
 
 ## Abstract
@@ -102,6 +104,3 @@ Expected tradeoffs:
 - Use Kubernetes and chaos engineering to create more realistic failures.
 - Add MITRE ATT&CK mapping for authentication-abuse scenarios.
 
-## Interview Summary
-
-I built a reproducible cloud observability research project to compare anomaly-detection methods for incident triage. I generated structured logs, injected controlled incident windows, aggregated features, and evaluated multiple baselines using precision, recall, false-positive rate, and detection latency. The project helped me understand the tradeoff between simple explainable rules and unsupervised detection methods for production reliability and security workflows.
