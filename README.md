@@ -1,162 +1,45 @@
-# AI-Assisted Log Anomaly Detection for Cloud Incident Triage
+# Detecting incidents in synthetic service logs
 
-A research-style cloud/security observability project designed for Student Researcher / SRE / Security Engineering applications.
+Which detector raises the first alert, and which keeps flagging a problem while it lasts? On four simulated incidents, a rolling z-score flagged every incident in its first minute but caught only 8 of 48 incident minutes. Fixed thresholds caught 42 and produced no false alarms in the 102 normal minutes.
 
-This project simulates a small microservice system, generates structured JSON logs under normal and incident conditions, and evaluates multiple anomaly-detection baselines for cloud incident triage.
+## Run the offline experiment
 
-## Why this project exists
-
-Production systems fail in subtle ways: latency spikes, authentication abuse, database pressure, elevated 5xx rates, and noisy-but-not-fatal degradations. This project studies how quickly and accurately simple detection methods can surface those failures from service logs.
-
-The focus is not only building a web app. The focus is **experiment design, reproducible evaluation, and research communication**.
-
-## Research question
-
-> How well can lightweight statistical and machine-learning methods detect injected cloud-service incidents from structured application logs?
-
-## What is included
-
-- FastAPI API service that emits structured JSON logs
-- Worker service that simulates asynchronous job processing
-- Traffic generator for normal and anomalous requests
-- Synthetic log generator for reproducible experiments
-- Anomaly detector comparing:
-  - threshold baseline
-  - rolling z-score baseline
-  - Isolation Forest baseline
-- Evaluation metrics:
-  - precision
-  - recall
-  - F1 score
-  - false-positive rate
-  - detection latency
-- Research report template
-- Resume bullets tailored for Google Student Researcher / SRE / Security roles
-- Docker Compose setup
-
-## Project structure
-
-```text
-cloud-incident-anomaly-research/
-├── README.md
-├── docker-compose.yml
-├── requirements.txt
-├── .gitignore
-├── services/
-│   ├── api/app/main.py
-│   └── worker/app/worker.py
-├── traffic_generator/
-│   └── generate_traffic.py
-├── experiments/
-│   ├── generate_synthetic_logs.py
-│   ├── anomaly_detector.py
-│   └── results/
-├── data/
-│   └── sample_logs.jsonl
-├── docs/
-│   ├── research_report.md
-│   └── resume_bullets.md
-└── scripts/
-    └── run_local_experiment.sh
-```
-
-## Fastest way to run the research experiment
+From the repository root, use Python 3.11 and Bash. The run replaces the generated logs and both result CSVs. Use a fresh checkout if you want to keep an earlier run.
 
 ```bash
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 bash scripts/run_local_experiment.sh
 ```
 
-This generates synthetic logs and evaluates the anomaly detectors.
+[The script](scripts/run_local_experiment.sh) uses seed 42 to generate 80 events per minute for 150 minutes. The [generator](experiments/generate_synthetic_logs.py) writes 12,000 events to `data/synthetic_logs.jsonl`. The [detector](experiments/anomaly_detector.py) groups them into one-minute UTC windows. Docker is optional. The local API and worker in [Docker Compose](docker-compose.yml) run separately from this evaluation.
 
-Expected outputs:
+## Results for seed 42
 
-```text
-data/synthetic_logs.jsonl
-experiments/results/metrics.csv
-experiments/results/detection_events.csv
-```
+The [window predictions](experiments/results/detection_events.csv) give the counts below. [Summary metrics](experiments/results/metrics.csv) include precision, recall and F1 for individual minutes.
 
-## Current sample results
+| Method | True positives | False positives | Missed minutes | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Fixed thresholds | 42 | 0 | 6 | 100% | 87.5% | 0.933 |
+| Rolling z-score | 8 | 11 | 40 | 42.1% | 16.7% | 0.239 |
+| Isolation Forest | 27 | 0 | 21 | 100% | 56.25% | 0.720 |
 
-The included experiment run generated 12,000 synthetic events across 150 one-minute windows.
+Each incident lasts 12 minutes. The table shows how many minutes each method flagged within that episode.
 
-| Method | Precision | Recall | F1 | False-positive rate | Detection latency |
-|---|---:|---:|---:|---:|---:|
-| Threshold | 1.000 | 0.875 | 0.933 | 0.000 | 0.071 min |
-| Rolling z-score | 0.421 | 0.167 | 0.239 | 0.108 | 0.875 min |
-| Isolation Forest | 1.000 | 0.562 | 0.720 | 0.000 | 0.630 min |
+| Injected condition | UTC start on April 29, 2026 | Fixed | Rolling | Isolation Forest |
+|---|---|---:|---:|---:|
+| Latency spike | 12:30 | 12 | 3 | 8 |
+| Server errors | 13:00 | 12 | 2 | 12 |
+| Failed logins | 13:30 | 7 | 2 | 2 |
+| Slower worker jobs | 14:00 | 11 | 1 | 5 |
 
-Interpretation: in this controlled synthetic setup, the fixed threshold baseline performed best because the injected incidents were sharp and aligned with manually chosen thresholds. Isolation Forest detected multi-signal anomalies with no false positives, but missed more incident windows. Rolling z-score was sensitive to local variation and produced more false positives.
+All three methods flagged at least one minute in each incident. Counting only the first flagged window in each episode, the mean offsets were 0.25 minutes for fixed thresholds, 0 for rolling z-score and 1.5 for Isolation Forest. A zero means the first window was flagged. It does not measure elapsed time to receive an alert. These offsets come directly from the window predictions. The current `detection_latency_min` summary field restarts its timer after each flag and should be excluded from episode-level comparisons.
 
+## How to interpret the comparison
 
-## Run the simulated services
+- Fixed rules trigger when p95 duration exceeds 500 ms, the 5xx fraction exceeds 12%, or failed logins exceed 20% of **all events**. With 80 events per minute, 16 failures fall exactly on the cutoff. It takes 17 to cross it.
+- The rolling detector compares the same three signals against the preceding ten windows. It flags absolute z-scores of at least three and skips signals with zero historical variance. A sustained incident becomes part of the baseline.
+- Isolation Forest also uses event count and mean duration. The model fits and scores all 150 windows together with contamination set to 18%. That setting corresponds to 27 flagged windows in this run. The model has access to future observations during fitting.
 
-```bash
-docker compose up --build
-```
-
-API service:
-
-```bash
-curl http://localhost:8000/health
-curl 'http://localhost:8000/api/search?q=test'
-curl -X POST http://localhost:8000/api/login -H 'Content-Type: application/json' -d '{"username":"alice","password":"correct-horse"}'
-```
-
-Generate live traffic:
-
-```bash
-python traffic_generator/generate_traffic.py --base-url http://localhost:8000 --scenario normal --requests 100
-python traffic_generator/generate_traffic.py --base-url http://localhost:8000 --scenario auth_abuse --requests 100
-python traffic_generator/generate_traffic.py --base-url http://localhost:8000 --scenario latency_spike --requests 100
-```
-
-## Incidents simulated
-
-| Incident | Signal | Real-world analogy |
-|---|---|---|
-| `latency_spike` | Elevated request duration | downstream/database slowdown |
-| `error_spike` | Elevated HTTP 500 rate | unstable deploy or dependency failure |
-| `auth_abuse` | Elevated failed login rate | credential stuffing or brute force |
-| `worker_backlog` | Long job processing time | queue saturation |
-
-## Methods evaluated
-
-### 1. Threshold baseline
-
-Flags a time window if a metric crosses a fixed threshold.
-
-Strength: simple and interpretable.  
-Weakness: brittle and manually tuned.
-
-### 2. Rolling z-score
-
-Flags a time window when its value deviates strongly from recent history.
-
-Strength: adaptive to local trends.  
-Weakness: can miss slow-moving incidents.
-
-### 3. Isolation Forest
-
-Uses unsupervised anomaly detection over aggregated time-window features.
-
-Strength: captures multi-dimensional anomalies.  
-Weakness: needs careful feature design and can be harder to explain.
-
-## How to talk about this in interviews
-
-Good answer:
-
-> I built a reproducible observability research project to compare simple anomaly detection methods for cloud incident triage. I generated structured logs, injected controlled incidents, aggregated logs into time-window features, and evaluated precision, recall, false-positive rate, and detection latency. The main lesson was that simple thresholding is highly interpretable but brittle, while Isolation Forest can capture multi-signal anomalies but needs careful feature engineering and validation.
-
-## Next improvements
-
-- Add OpenTelemetry traces
-- Add Prometheus metrics and Grafana dashboard
-- Use a public log dataset such as HDFS/BGL/Thunderbird for external validity
-- Add LLM-assisted incident summarization after anomaly detection
-- Add MITRE ATT&CK mapping for auth-abuse scenarios
-- Deploy to Kubernetes and inject failures with chaos testing
+The fixed rules match the abrupt changes in this simulation. A useful follow-up would train on earlier windows and test on unseen runs with variable request rates, gradual failures and different incident lengths.
